@@ -1,0 +1,133 @@
+name: test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  linux-latest:
+    runs-on: ubuntu-latest
+    container: thinca/vim:latest-ubuntu
+    steps:
+      - run: |
+          vim --version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout vim-themis
+        uses: actions/checkout@v4
+        with:
+          repository: thinca/vim-themis
+          path: .deps/vim-themis
+
+      - name: Checkout vimlint
+        uses: actions/checkout@v4
+        with:
+          repository: syngan/vim-vimlint
+          path: .deps/vim-vimlint
+
+      - name: Checkout vimlparser
+        uses: actions/checkout@v4
+        with:
+          repository: ynkdir/vim-vimlparser
+          path: .deps/vim-vimlparser
+
+      - name: Install commands
+        run: |
+          apt-get update
+          apt-get install -y make sed
+
+      - name: Lint
+        run: |
+          make lint
+
+      - name: Test
+        run: |
+          make test
+
+  macos-latest:
+    runs-on: macos-latest
+    steps:
+      - run: |
+          vim --version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout vim-themis
+        uses: actions/checkout@v4
+        with:
+          repository: thinca/vim-themis
+          path: .deps/vim-themis
+
+      - name: Checkout vimlint
+        uses: actions/checkout@v4
+        with:
+          repository: syngan/vim-vimlint
+          path: .deps/vim-vimlint
+
+      - name: Checkout vimlparser
+        uses: actions/checkout@v4
+        with:
+          repository: ynkdir/vim-vimlparser
+          path: .deps/vim-vimlparser
+
+      - name: Install commands
+        run: |
+          brew install make
+
+      - name: Lint
+        run: |
+          make lint
+
+      - name: Test
+        run: |
+          make test
+
+  neovim-latest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Neovim
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y software-properties-common
+          sudo add-apt-repository -y ppa:neovim-ppa/unstable
+          sudo apt-get update
+          sudo apt-get install -y neovim
+
+      - run: |
+          nvim --version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout vim-themis
+        uses: actions/checkout@v4
+        with:
+          repository: thinca/vim-themis
+          path: .deps/vim-themis
+
+      - name: Checkout vimlint
+        uses: actions/checkout@v4
+        with:
+          repository: syngan/vim-vimlint
+          path: .deps/vim-vimlint
+
+      - name: Checkout vimlparser
+        uses: actions/checkout@v4
+        with:
+          repository: ynkdir/vim-vimlparser
+          path: .deps/vim-vimlparser
+
+      - name: Install commands
+        run: |
+          sudo apt-get install -y make sed
+
+      - name: Test
+        run: |
+          THEMIS_VIM=nvim THEMIS_ARGS='--headless -u NONE -i NONE -n' make test

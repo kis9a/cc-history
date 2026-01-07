@@ -1,0 +1,466 @@
+*cc_history.txt*  Claude Code conversation history viewer for Vim/Neovim
+
+Author:  kis9a
+License: MIT
+Version: 1.0.0
+
+==============================================================================
+CONTENTS                                                  *cc-history-contents*
+
+    1. Introduction .................... |cc-history-introduction|
+    2. Installation .................... |cc-history-installation|
+    3. Usage ........................... |cc-history-usage|
+    4. Commands ........................ |cc-history-commands|
+    5. Configuration ................... |cc-history-configuration|
+    6. Mappings ........................ |cc-history-mappings|
+    7. Implementation Notes ............ |cc-history-implementation-notes|
+    8. Requirements .................... |cc-history-requirements|
+    9. Troubleshooting ................. |cc-history-troubleshooting|
+   10. License ......................... |cc-history-license|
+
+==============================================================================
+1. INTRODUCTION                                       *cc-history-introduction*
+
+cc-history is a Vim/Neovim plugin that allows you to browse and search your
+Claude Code conversation history directly from your editor.
+
+Features:
+  - Browse all Claude Code chat history
+  - Search by keyword or project
+  - fzf integration for fuzzy search (optional)
+  - Quickfix-based workflow
+  - Read-only, schema-independent design
+  - Interactive commands: insert to cmdline, yank, preview
+
+==============================================================================
+2. INSTALLATION                                       *cc-history-installation*
+
+Using vim-plug:
+>
+    Plug 'kis9a/cc-history'
+<
+
+Using packer.nvim:
+>
+    use 'kis9a/cc-history'
+<
+
+Using lazy.nvim:
+>
+    { 'kis9a/cc-history' }
+<
+
+==============================================================================
+3. USAGE                                                     *cc-history-usage*
+
+Basic usage:
+>
+    " Current project's history (default)
+    :CCHistory
+
+    " Search by keyword in current project
+    :CCHistory vim plugin
+
+    " Show all projects
+    :CCHistory --all
+
+    " Filter by specific project
+    :CCHistory --project vim-qfhooks
+
+    " Limit to 10 most recent entries (current project)
+    :CCHistory --limit 10
+
+    " All projects with limit
+    :CCHistory --all --limit 20
+
+    " Disable fzf (use Quickfix directly)
+    :CCHistory -qf
+
+    " Combined filters
+    :CCHistory --project myproject --limit 20 keyword
+<
+
+==============================================================================
+4. COMMANDS                                               *cc-history-commands*
+
+                                                                    *:CCHistory*
+:CCHistory [options] [keyword]
+    Browse and search Claude Code conversation history.
+
+    By default, shows current project's history (inferred from working directory).
+
+    Options:
+        --all               Show all projects (default: current project only)
+        --project [name]    Filter by project. If name is omitted, attempts to
+                            infer from working directory (same as default behavior)
+        --limit <n>         Limit results to most recent N entries (time-ordered)
+        -qf                 Use Quickfix instead of fzf
+
+    Quoted Arguments:
+        Arguments containing spaces can be quoted for proper parsing:
+            :CCHistory "foo bar"
+            :CCHistory --project "my project"
+        Both single and double quotes are supported.
+
+    Note: System noise/events are automatically filtered out to provide
+    cleaner history:
+        - Warmup, Warming up, Warm-up (internal initialization messages)
+        - [Request interrupted by user] (cancellation event)
+        - [Request interrupted by user for tool use] (tool use interruption)
+        - [Request cancelled], [Request canceled] (cancellation variants)
+        - [Cancelled by user] (cancellation alternative format)
+
+    These are filtered using exact match (after trimming whitespace) to
+    avoid accidentally filtering real user prompts.
+
+    Examples:
+>
+        :CCHistory                              " Current project (default)
+        :CCHistory vim                          " Search in current project
+        :CCHistory "vim plugin"                 " Quoted search phrase
+        :CCHistory --all                        " All projects
+        :CCHistory --project myproject          " Filter by specific project
+        :CCHistory --project "my project"       " Project name with spaces
+        :CCHistory --limit 10                   " 10 most recent (current project)
+        :CCHistory --all --limit 20             " 20 most recent (all projects)
+<
+
+==============================================================================
+5. CONFIGURATION                                     *cc-history-configuration*
+
+                                                  *g:cc_history_projects_root*
+g:cc_history_projects_root
+    Path to Claude Code projects directory.
+    Default: `~/.claude/projects`
+>
+    let g:cc_history_projects_root = expand('~/.claude/projects')
+<
+
+                                                       *g:cc_history_use_fzf*
+g:cc_history_use_fzf
+    Enable or disable fzf integration.
+    Default: 1 (enabled)
+>
+    let g:cc_history_use_fzf = 1
+<
+
+                                                     *g:cc_history_qf_height*
+g:cc_history_qf_height
+    Height of the Quickfix window.
+    Default: 10
+>
+    let g:cc_history_qf_height = 10
+<
+
+                                              *g:cc_history_noise_patterns*
+g:cc_history_noise_patterns
+    Customize which system messages are filtered out from history.
+    By default, filters initialization messages and cancellation events.
+
+    Default patterns:
+        - Warmup, Warming up, Warm-up
+        - [Request interrupted by user]
+        - [Request interrupted by user for tool use]
+        - [Request cancelled], [Request canceled]
+        - [Cancelled by user]
+
+    Example: Only filter custom patterns
+>
+    let g:cc_history_noise_patterns = ['CustomNoise', 'AnotherPattern']
+<
+    Example: Disable all noise filtering
+>
+    let g:cc_history_noise_patterns = []
+<
+
+                                                *g:cc_history_date_format*
+g:cc_history_date_format
+    Customize timestamp display format. Uses strftime-like format tokens.
+    Default: '%Y-%m-%d %H:%M'
+
+    Full compatibility (Vim 8.2.0114+, Neovim 0.5+):
+        All strftime tokens supported (e.g., %y, %S, %A, %%, etc.)
+        Uses built-in strptime/strftime for accurate conversion.
+
+    Limited compatibility (older Vim):
+        Only supports: %Y (4-digit year), %m (month), %d (day),
+                       %H (hour), %M (minute)
+        Other tokens (%y, %S, %A, %%, etc.) are NOT supported and will be
+        passed through literally.
+        If you need other tokens, upgrade to Vim 8.2.0114+ or Neovim 0.5+.
+
+    Example: ISO format (default)
+>
+    let g:cc_history_date_format = '%Y-%m-%d %H:%M'
+<
+    Example: US format (works on all versions)
+>
+    let g:cc_history_date_format = '%m/%d %H:%M'
+<
+    Example: Full format (Vim 8.2.0114+ / Neovim 0.5+ only)
+>
+    let g:cc_history_date_format = '%Y/%m/%d (%a) %H:%M:%S'
+<
+
+                                                 *g:cc_history_fzf_bindings*
+g:cc_history_fzf_bindings
+
+    Dictionary of fzf key bindings. Keys are key combinations (e.g., 'ctrl-q')
+    and values are fzf actions (e.g., 'select-all+accept').
+
+    Default: >
+        let g:cc_history_fzf_bindings = {'ctrl-q': 'select-all+accept'}
+<
+    The default binding 'ctrl-q' selects all entries in fzf and opens them
+    in the Quickfix list.
+
+    Examples: >
+        " Change select-all key to Ctrl+a
+        let g:cc_history_fzf_bindings = {
+              \ 'ctrl-a': 'select-all+accept'
+              \ }
+
+        " Add multiple custom bindings
+        let g:cc_history_fzf_bindings = {
+              \ 'ctrl-q': 'select-all+accept',
+              \ 'ctrl-j': 'down',
+              \ 'ctrl-k': 'up'
+              \ }
+<
+    For available fzf actions, see 'fzf --help' or the fzf documentation at
+    https://github.com/junegunn/fzf#key-bindings-for-git-objects
+
+                                                    *g:cc_history_fzf_preview*
+g:cc_history_fzf_preview
+        Type: Number
+        Default: 1
+
+        Enable/disable fzf preview window.
+        Set to 0 to disable preview entirely.
+        Requires `sh` and `sed` to be available in PATH.
+
+        Example: >
+            let g:cc_history_fzf_preview = 0
+<
+                                            *g:cc_history_fzf_preview_window*
+g:cc_history_fzf_preview_window
+        Type: String
+        Default: 'down:50%:wrap'
+
+        Configure preview window layout using fzf syntax.
+        Common values:
+        - 'down:50%:wrap' (default, bottom half)
+        - 'right:60%:wrap' (right side, 60% width)
+        - 'up:40%:nowrap' (top, 40% height, no wrap)
+
+        Example: >
+            let g:cc_history_fzf_preview_window = 'right:60%:wrap'
+<
+                                        *g:cc_history_fzf_preview_max_lines*
+g:cc_history_fzf_preview_max_lines
+        Type: Number
+        Default: 200
+
+        Maximum number of lines to display in preview window.
+        Larger values may slow down navigation for very long entries.
+
+        Example: >
+            let g:cc_history_fzf_preview_max_lines = 500
+<
+                                           *g:cc_history_max_lines_per_file*
+g:cc_history_max_lines_per_file
+
+    Limit JSONL file reading (reads LAST N lines from each file, not first).
+    Default: 0 (unlimited, recommended for accuracy)
+
+    JSONL files are append-only: newest messages are at the END of file.
+    Reading only the FIRST N lines would miss recent history.
+    Set to positive number only if files are extremely large (>100k lines). >
+        let g:cc_history_max_lines_per_file = 0
+<
+                                              *g:cc_history_tail_threshold*
+g:cc_history_tail_threshold
+
+    File size threshold for using external tail command (bytes).
+    Default: 1048576 (1MB)
+
+    Files smaller than this use VimScript readfile() (faster for small files).
+    Files larger use external tail command (avoids loading entire file). >
+        let g:cc_history_tail_threshold = 1048576
+<
+                                           *g:cc_history_index_cache_ttl*
+g:cc_history_index_cache_ttl
+
+    Cache TTL for project index (seconds).
+    Default: 60
+
+    Project detection index is cached to avoid repeated filesystem scans. >
+        let g:cc_history_index_cache_ttl = 60
+<
+==============================================================================
+6. MAPPINGS                                               *cc-history-mappings*
+
+fzf Key Bindings~
+
+When using fzf (default), the following key bindings are available:
+
+                                                    *cc-history-fzf-enter*
+<Enter>
+    Insert the selected entry to the current buffer at the cursor position.
+    The fzf window will close and the content will be inserted.
+
+                                                    *cc-history-fzf-ctrl-q*
+<C-q>
+    Automatically select all filtered results and open them in the Quickfix
+    list. This is useful when you want to see all entries matching your
+    current filter.
+
+                                                    *cc-history-fzf-tab*
+<Tab> / <S-Tab>
+    Select/deselect individual entries (multi-select mode).
+    If multiple entries are selected and you press Enter, they will be
+    opened in the Quickfix list instead of inserted to the buffer.
+
+Quickfix Mappings~
+
+When the Quickfix window is open with cc-history results, the following
+buffer-local mappings are automatically set up:
+
+                                                          *cc-history-<CR>*
+<CR>
+    Insert the selected prompt into the current buffer at the cursor position.
+    The Quickfix window will close and the content will be inserted.
+
+                                                          *cc-history-yy*
+yy
+    Yank the selected prompt to clipboard (or unnamed register if clipboard
+    is not available).
+
+                                                          *cc-history-p*
+p
+    Preview the full content of the selected prompt in a preview window.
+    Useful for viewing long prompts that are truncated in the Quickfix list.
+
+==============================================================================
+7. IMPLEMENTATION NOTES                         *cc-history-implementation-notes*
+
+Quickfix Behavior~
+                                                    *cc-history-quickfix-design*
+
+The plugin uses Vim's Quickfix list to display history entries. Note that:
+    - Filename field is intentionally empty: History entries are for viewing
+      and inserting, not for jumping to files
+    - Use the custom mappings (<CR> to insert, yy to yank, p to preview)
+      instead of standard Quickfix jump commands
+    - This design keeps the plugin simple and focused on history browsing
+
+Clipboard Fallback~
+                                                   *cc-history-clipboard-fallback*
+
+When yanking history entries (yy in Quickfix):
+    - First tries to copy to system clipboard (if +clipboard feature is
+      available)
+    - Falls back to unnamed register (") if clipboard is unavailable
+    - You'll see a message indicating which register was used
+
+==============================================================================
+8. REQUIREMENTS                                       *cc-history-requirements*
+
+- Vim 8.0+ or Neovim 0.5+
+- fzf (optional, for fuzzy search)
+  - fzf.vim plugin (if using Vim)
+  - fzf executable in PATH
+
+Note: The plugin will work without fzf, using Quickfix directly.
+
+==============================================================================
+9. TROUBLESHOOTING                                 *cc-history-troubleshooting*
+
+No projects found~
+    Make sure |g:cc_history_projects_root| points to the correct directory
+    where Claude Code stores its projects.
+>
+    :echo g:cc_history_projects_root
+<
+
+fzf not working~
+    Check if fzf is installed and available:
+>
+    :echo executable('fzf')
+    :echo exists('*fzf#run')
+<
+    If either returns 0, install fzf and fzf.vim plugin, or use `-qf`.
+
+Preview is slow or not working~
+    The preview requires `sh` and `sed` to be available. Check with:
+>
+    :echo executable('sh')
+    :echo executable('sed')
+<
+    If either returns 0, install them or disable preview:
+>
+    let g:cc_history_fzf_preview = 0
+<
+    To improve performance for very large entries:
+>
+    let g:cc_history_fzf_preview_max_lines = 100
+<
+
+No user messages found~
+    This means no user prompts were found in the JSONL session files.
+    Check if Claude Code is writing to the expected location:
+>
+    :!ls -la ~/.claude/projects/*/
+<
+
+Clipboard not working~
+    If you see "Copied to unnamed register" instead of "Copied to clipboard",
+    your Vim doesn't have clipboard support. Check with:
+>
+    :echo has('clipboard')
+<
+    This is normal behavior - the plugin automatically falls back to the
+    unnamed register when clipboard is unavailable. You can still paste
+    the content with `""p` or just `p`.
+
+    To enable clipboard support, install a Vim version compiled with
+    +clipboard feature.
+
+Quickfix filename is empty~
+    This is intentional. The plugin is designed as a history viewer, not a
+    file navigator. History entries have no associated files to jump to.
+
+    Use the custom mappings instead:
+        <CR>  - Insert entry at cursor
+        yy    - Yank to clipboard/register
+        p     - Preview full content
+
+    This design keeps the plugin simple and focused on browsing history.
+
+==============================================================================
+10. LICENSE                                                *cc-history-license*
+
+MIT License
+
+Copyright (c) 2026 kis9a
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:
